@@ -6,6 +6,7 @@ from einstein_euler.charts import (
     bianchi_i, flrw_conformal, flrw_cosmic, ingoing_eddington_finkelstein,
     ingoing_painleve_gullstrand, schwarzschild, schwarzschild_to_ef,
     schwarzschild_to_pg,
+    kerr_boyer_lindquist, milne, minkowski, geometry_catalog,
 )
 from einstein_euler.core import EinsteinEuler
 
@@ -133,6 +134,78 @@ class CosmologyCharts(unittest.TestCase):
             bianchi_i(self.coords, [1, 2])
         with self.assertRaises(ValueError):
             ingoing_painleve_gullstrand(self.coords, -1)
+
+
+class AddedCharts(unittest.TestCase):
+    def test_kerr_nonzero_spin_vacuum_rational_angle(self):
+        from unittest.mock import patch
+        from einstein_euler.core import Chart
+
+        # Fixed nonzero spin M=1, a=1/2; r and the angle remain symbolic.
+        # z=tan(theta/2)>0 covers 0<theta<pi. Work off Delta=0 and Sigma=0.
+        # Rechart before differentiating, rather than fixing an angle in g.
+        t, r, theta, phi = sp.symbols('t r theta phi', real=True)
+        z = sp.Symbol('z', positive=True)
+        old = kerr_boyer_lindquist((t, r, theta, phi), 1, sp.Rational(1, 2))
+        mapping = sp.Matrix([t, r, 2*sp.atan(z), phi])
+        jacobian = mapping.jacobian((t, r, z, phi))
+        angular_substitution = {
+            sp.sin(theta): 2*z/(1+z**2),
+            sp.cos(theta): (1-z**2)/(1+z**2),
+        }
+        metric = (jacobian.T * old.metric.subs(
+            angular_substitution, simultaneous=True) * jacobian).applyfunc(sp.factor)
+
+        # Rational factoring controls expression size; the curvature formulas
+        # are unchanged and no vacuum tensor values are supplied to Chart.
+        # The patch is scoped, so all other tests use the default reducer.
+        with patch('einstein_euler.core._reduce', sp.factor):
+            chart = Chart((t, r, z, phi), metric)
+            assert_tensor_equal(self, chart.ricci, sp.zeros(4))
+            assert_tensor_equal(self, chart.einstein, sp.zeros(4))
+
+        omega = sp.Symbol('Omega', real=True)
+        norm = -(metric[0, 0]+2*omega*metric[0, 3]+omega**2*metric[3, 3])
+        # The circular velocity is real timelike on the subdomain norm>0.
+        velocity = sp.Matrix([1, 0, 0, omega])/sp.sqrt(norm)
+        self.assertEqual(sp.cancel((velocity.T*metric*velocity)[0]+1), 0)
+
+    def test_milne_pullback_and_curvature(self):
+        tau = sp.Symbol('tau', positive=True)
+        x, y, xi = sp.symbols('x y xi', real=True)
+        coords = (tau, x, y, xi)
+        mapping = sp.Matrix([tau*sp.cosh(xi), x, y, tau*sp.sinh(xi)])
+        jacobian = mapping.jacobian(coords)
+        chart = milne(coords)
+        assert_tensor_equal(self, chart.metric,
+                            jacobian.T*minkowski(coords).metric*jacobian)
+        assert_tensor_equal(self, chart.einstein, sp.zeros(4))
+
+    def test_kerr_limits_and_inverse_block(self):
+        t, theta, phi = sp.symbols('t theta phi', real=True)
+        r, mass = sp.symbols('r M', positive=True)
+        spin = sp.Symbol('a_K', real=True)
+        coords = (t, r, theta, phi)
+        chart = kerr_boyer_lindquist(coords, mass, spin)
+        assert_tensor_equal(self, chart.metric.subs(spin, 0),
+                            schwarzschild(coords, mass).metric)
+        sigma = r**2 + spin**2*sp.cos(theta)**2
+        delta = r**2-2*mass*r+spin**2
+        area = (r**2+spin**2)**2-spin**2*delta*sp.sin(theta)**2
+        # Independent standard inverse tests the rotation block and its signs.
+        inverse = sp.diag(-area/(sigma*delta), delta/sigma, 1/sigma,
+                          (delta-spin**2*sp.sin(theta)**2)/(sigma*delta*sp.sin(theta)**2))
+        inverse[0,3] = inverse[3,0] = -2*mass*spin*r/(sigma*delta)
+        assert_tensor_equal(self, chart.metric*inverse, sp.eye(4))
+        # A time-dependent parameter is not a Kerr preset.
+        with self.assertRaises(ValueError):
+            kerr_boyer_lindquist(coords, sp.Function('M')(t), spin)
+
+    def test_catalog_covers_current_thesis(self):
+        catalog = geometry_catalog()
+        self.assertEqual(sum(len(v) for k,v in catalog.items()
+                             if k != 'Flat benchmark charts'), 11)
+        self.assertIn('Boyer-Lindquist', catalog['Kerr'])
 
 
 if __name__ == '__main__':

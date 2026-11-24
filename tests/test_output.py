@@ -4,6 +4,8 @@ import sympy as sp
 
 from einstein_euler.core import Chart, EinsteinEuler
 from einstein_euler.output import components
+from einstein_euler.fluids import Fluid
+from einstein_euler.transform import CoordinateChange
 
 
 class OutputTests(unittest.TestCase):
@@ -42,3 +44,26 @@ class OutputTests(unittest.TestCase):
         model = EinsteinEuler(chart, (1, 0, 0, 0), 0, 0)
         with self.assertRaisesRegex(ValueError, 'distinct printable'):
             components(model)
+
+    def test_viscous_pressure_current_and_extra_equation_are_retained(self):
+        t, x, y, z = self.coords
+        pi = sp.Function('Pi')(t)
+        n = sp.Function('n')(t)
+        flow = Fluid(self.chart, (1,0,0,0), 5, 2, number_density=n)
+        model = flow.israel_stewart(pi, tau_bulk=3, zeta=0, nonlinear=2)
+        result = components(model, include_zeros=True)
+        self.assertEqual(result['E[x,x]'], -8*sp.pi*(2+pi))
+        self.assertEqual(result['bulk_relaxation'], 3*pi.diff(t)+pi+2*pi**2)
+        self.assertEqual(result['N'], n.diff(t))
+        self.assertNotIn('E[t,t]', components(model, include_geometry=False))
+        change = CoordinateChange(self.coords, self.coords, self.coords)
+        with self.assertRaises(TypeError):
+            change.transform(model)
+
+    def test_mass_current_label(self):
+        t = self.coords[0]
+        mass = sp.Function('rho_0')(t)
+        model = Fluid(self.chart, (1,0,0,0), 5, 2).lichnerowicz(mass)
+        result = components(model, include_geometry=False)
+        self.assertNotIn('N', result)
+        self.assertEqual(result['Mass'], mass.diff(t))
