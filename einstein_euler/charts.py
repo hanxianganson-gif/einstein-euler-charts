@@ -151,3 +151,68 @@ def bianchi_i(coords, scale_factors):
         raise ValueError("Bianchi I requires exactly three directional scale factors")
     factors = [_independent_of(a, coords[1:], "directional scale factor") for a in factors]
     return Chart(coords, sp.diag(-1, *(a**2 for a in factors)))
+
+
+def minkowski(coords):
+    """Cartesian inertial (t,x,y,z) coordinates on flat spacetime."""
+    return Chart(_coordinate_tuple(coords), sp.diag(-1, 1, 1, 1), name="Minkowski")
+
+
+def milne(coords):
+    """Bjorken/Milne (tau,x,y,xi), tau>0; xi is longitudinal rapidity.
+
+    The metric follows from t=tau*cosh(xi), z=tau*sinh(xi) in Minkowski
+    spacetime. This is the boost-invariant hydrodynamics benchmark chart,
+    not the isotropically expanding open-FLRW version of Milne coordinates.
+    """
+    coords = _coordinate_tuple(coords)
+    return Chart(coords, sp.diag(-1, 1, 1, coords[0]**2), name="Bjorken/Milne")
+
+
+def kerr_boyer_lindquist(coords, mass, spin):
+    """Kerr vacuum in (t,r,theta,phi), with spin a=J/M and signature -+++.
+
+    The black-hole exterior has M>0, abs(a)<=M and r>M+sqrt(M**2-a**2).
+    Avoid Delta=0, Sigma=0 and the polar axis in this chart. A fluid on
+    this prescribed vacuum metric is a test fluid unless backreaction is
+    included by solving a different, dynamical metric. Curvature is computed
+    by Chart; this constructor does not replace it by an assumed zero.
+
+    Boyer & Lindquist (1967), J. Math. Phys. 8, 265; Carter (1968),
+    Phys. Rev. 174, 1559, Eqs. (9)-(10) with zero electric charge.
+    """
+    coords = _coordinate_tuple(coords)
+    mass = _independent_of(mass, coords, "mass")
+    spin = _independent_of(spin, coords, "spin")
+    _, r, theta, _ = coords
+    sigma = r**2 + spin**2 * sp.cos(theta)**2
+    delta = r**2 - 2*mass*r + spin**2
+    area = (r**2 + spin**2)**2 - spin**2 * delta * sp.sin(theta)**2
+    g = sp.diag(-(1-2*mass*r/sigma), sigma/delta, sigma,
+                area*sp.sin(theta)**2/sigma)
+    g[0, 3] = g[3, 0] = -2*mass*spin*r*sp.sin(theta)**2/sigma
+    return Chart(coords, g, name="Kerr, Boyer-Lindquist")
+
+
+def geometry_catalog():
+    """Return a small grouped catalog of every thesis chart and benchmark chart.
+
+    Entries are constructors, not precomputed tensor tables. Their docstrings
+    specify coordinate order and parameters. Local imports avoid changing the
+    established spherical/Gowdy modules or introducing a registry framework.
+    """
+    from .spherical import spherical_advanced, polar_areal
+    from .gowdy import gowdy_conformal, gowdy_double_null
+    return {
+        "General spherical": {"advanced EF": spherical_advanced,
+                              "polar-areal": polar_areal},
+        "Schwarzschild": {"static": schwarzschild,
+                          "ingoing EF": ingoing_eddington_finkelstein,
+                          "ingoing PG": ingoing_painleve_gullstrand},
+        "FLRW": {"cosmic time": flrw_cosmic, "conformal time": flrw_conformal},
+        "Bianchi I": {"Cartesian": bianchi_i},
+        "Polarized Gowdy": {"conformal": gowdy_conformal,
+                            "double-null": gowdy_double_null},
+        "Kerr": {"Boyer-Lindquist": kerr_boyer_lindquist},
+        "Flat benchmark charts": {"Cartesian": minkowski, "Bjorken/Milne": milne},
+    }

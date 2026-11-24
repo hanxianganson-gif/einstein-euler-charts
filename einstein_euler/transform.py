@@ -96,7 +96,14 @@ class CoordinateChange:
         return (self.inverse_jacobian * source.applyfunc(self.scalar)).applyfunc(sp.simplify)
 
     def transform(self, model):
-        """Re-express the same metric, four-velocity and fluid scalars, then rederive equations."""
+        """Re-express an EinsteinEuler perfect-fluid model, then rederive equations.
+
+        For viscous models transform the metric, velocity and scalar fields
+        explicitly, and rebuild the same constitutive law in the new chart.
+        """
+        if not isinstance(model, EinsteinEuler):
+            raise TypeError("transform() accepts EinsteinEuler perfect fluids; rebuild a viscous "
+                            "model after transforming its metric, velocity and scalar fields")
         if tuple(model.chart.coords) != self.old_coords:
             raise ValueError("The change must start from the model's coordinates in the same order.")
         chart = Chart(self.new_coords, self.covariant_2(model.chart.metric))
