@@ -15,7 +15,7 @@ Choose a notebook by task:
 
 | Notebook | What it contains |
 | --- | --- |
-| [`perfect_fluid.ipynb`](examples/perfect_fluid.ipynb) | All thirteen charts: metric matrices, Einstein tensors, perfect-fluid stress components, and conservation equations. Existing formulas are collected with their provenance; the Kerr calculation has executable exact checks. |
+| [`perfect_fluid.ipynb`](examples/perfect_fluid.ipynb) | All thirteen charts: metric matrices, Einstein tensors, perfect-fluid stress components, and covariant divergences. Existing formulas are collected with their provenance; the general radial Schwarzschild and Kerr calculations have executable exact checks. |
 | [`fluid_models.ipynb`](examples/fluid_models.ipynb) | Six constitutive models, the geometry catalog, and selected perfect/viscous benchmarks against published equations. |
 | [`coordinate_walkthrough.ipynb`](examples/coordinate_walkthrough.ipynb) | How to change coordinates: a Gowdy constraint, Schwarzschild dust residuals, and an exact FLRW radiation solution. |
 
@@ -78,7 +78,7 @@ A metric constructor does not fix the fluid velocity. The perfect-fluid catalog 
 | Geometry / metric family | Charts | Flow in the catalog |
 | --- | --- | --- |
 | Dynamical spherical symmetry | General advanced EF; polar–areal | Normalized radial flow with arbitrary longitudinal fields. |
-| Schwarzschild | Static; ingoing EF; ingoing Painlevé–Gullstrand | Specified inward radial free fall from rest at infinity (`E=1`). **This is a benchmark, not the general radial Euler flow.** |
+| Schwarzschild | Static; ingoing EF; ingoing Painlevé–Gullstrand | Arbitrary normalized radial velocity `V=u^r`, with density, pressure, number density, and `V` depending on time and radius. No geodesic or free-fall condition is imposed. |
 | FLRW | Cosmic time; conformal time | Homogeneous comoving fluid. |
 | Bianchi I | Diagonal Cartesian | Homogeneous comoving fluid with three independent scale factors. |
 | Polarized Gowdy | Conformal; double-null | Longitudinal flow; no transverse velocity. |
@@ -87,7 +87,7 @@ A metric constructor does not fix the fluid velocity. The perfect-fluid catalog 
 
 These are eleven thesis charts plus two flat benchmarks. `charts.geometry_catalog()` lists their constructors. Every chart exposes `metric`, `inverse_metric`, `christoffel`, `ricci`, and `einstein`. Curvature is computed lazily. For an additional metric, pass its covariant matrix to `Chart(coords, metric)`; `adm.adm_chart(...)` accepts lapse, contravariant shift, and spatial metric.
 
-Nonzero matter on a prescribed Schwarzschild or Kerr metric is a test-fluid calculation. A zero **comparison difference** verifies two expressions agree; it does not show arbitrary fields solve the fluid equations or the coupled Einstein equations. In particular, fixing a geodesic velocity does not make an arbitrary pressure profile an Euler solution.
+Nonzero matter on a prescribed Schwarzschild or Kerr metric is a test-fluid calculation. A zero **comparison difference** verifies two expressions agree; it does not show arbitrary fields solve the fluid equations or the coupled Einstein equations. The Schwarzschild comparison starts on the common exterior domain, `r>2*M`; `E=sqrt(1-2*M/r+V**2)` is a varying field determined by normalization, not a prescribed constant energy. The separate coordinate-walkthrough notebook retains a pressureless free-fall example as a special-case transformation check.
 
 ## Conventions and transformations
 
@@ -105,7 +105,7 @@ The unit tests cover tensor identities, coordinate covariance, known solutions, 
 | --- | --- |
 | Spherical EF components | [Burtscher–LeFloch, Eqs. (2.1), (2.4), (2.14)–(2.15)](https://arxiv.org/abs/1411.3008) |
 | Polar–areal fluid equations | [Neilsen–Choptuik (2000)](https://doi.org/10.1088/0264-9381/17/4/302) |
-| Schwarzschild free-fall velocity and coordinate changes | [Martel–Poisson, Sec. II](https://arxiv.org/abs/gr-qc/0001069); [Kar–SenGupta, Sec. II.B(i)](https://arxiv.org/abs/gr-qc/0611123) |
+| Schwarzschild coordinate changes | [Martel–Poisson, Sec. II](https://arxiv.org/abs/gr-qc/0001069); general radial fluid components are derived directly in the notebook. |
 | FLRW Friedmann and energy equations | [Tong, GR notes, Sec. 4.6](https://www.damtp.cam.ac.uk/user/tong/gr/grhtml/S4.html) |
 | Polarized Gowdy components | [Barnes et al., Eqs. (3.9)–(3.19)](https://doi.org/10.1088/0264-9381/21/22/003) |
 | Kerr stationary circular Euler balance | [Straub et al. (2012), Eq. (11)](https://arxiv.org/abs/1203.2618) |
@@ -113,9 +113,9 @@ The unit tests cover tensor identities, coordinate covariance, known solutions, 
 | FLRW BDNK specialization | [Bemfica et al. (2023), Eqs. (3), (5)–(7)](https://arxiv.org/abs/2210.13372) |
 | Bianchi I modified Lichnerowicz | [Montani–Venanzi (2017), Eqs. (14)–(18), (22)](https://arxiv.org/abs/1609.09461) |
 
-The free-fall papers verify the velocity/kinematics, not arbitrary-pressure fluid solutions. The Kerr notebook checks the connection coefficients underlying all four mixed conservation balances for symbolic mass and spin; it also verifies the stationary circular reduction. Its normalization constraint is stated separately. The curvature unit test checks a selected nonzero-spin case (`M=1`, `a=1/2`), rather than claiming a new general Kerr vacuum proof.
+The Schwarzschild notebook checks normalization, stress components, curvature, covariant divergences, and coordinate covariance without imposing the fluid equations. The Kerr notebook checks the connection coefficients underlying all four mixed conservation balances for symbolic mass and spin; it also verifies the stationary circular reduction. Its normalization constraint is stated separately. The curvature unit test checks a selected nonzero-spin case (`M=1`, `a=1/2`), rather than claiming a new general Kerr vacuum proof.
 
-For the viscous comparisons, the BDNK cosmology mapping is restricted to `chi1=chi2=tau_energy*(rho+p)`, `chi3=tau_pressure*(rho+p)`, and `chi4=tau_pressure*(rho+p)-zeta`. Montani–Venanzi's coefficients map to `shear_coefficient=eta`, `bulk_coefficient=zeta-2*eta/3`. The Okamoto–Nonaka bulk benchmark follows the sign obtained by differentiating their Eq. (50), `tau_R*Pi' + Pi = -zeta/tau`. Tests use Einstein coupling `1` where the reference sets `8*pi*G=1`. Inhomogeneous internal checks exercise heat flux and diffusion absent from the homogeneous benchmarks.
+For the viscous comparisons, the BDNK cosmology mapping is restricted to `chi1=chi2=tau_energy*(rho+p)`, `chi3=tau_pressure*(rho+p)`, and `chi4=tau_pressure*(rho+p)-zeta`. Montani–Venanzi's coefficients map to `shear_coefficient=eta`, `bulk_coefficient=zeta-2*eta/3`. The Okamoto–Nonaka bulk benchmark follows the sign obtained by differentiating their Eq. (50), `tau_R*Pi' + Pi = -zeta/tau`. The BDNK reference absorbs the Einstein coupling into its matter variables; Montani–Venanzi retain a coupling parameter, which our comparison sets to `1`. Inhomogeneous internal checks exercise heat flux and diffusion absent from the homogeneous benchmarks.
 
 The optional original-backend comparison requires OGRePy 1.3.1:
 
