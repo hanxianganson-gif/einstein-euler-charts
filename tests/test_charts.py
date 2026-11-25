@@ -72,6 +72,100 @@ class BlackHoleCharts(unittest.TestCase):
                 assert_tensor_equal(self, new.euler_residual, change.contravariant_vector(fluid.euler_residual))
                 self.assertEqual(sp.simplify(new.number_residual-current_div), 0)
 
+    def test_general_radial_perfect_fluid_components(self):
+        # V(t,r) is arbitrary: normalization fixes only the temporal component.
+        # In particular E=sqrt(f+V**2) is a field, not a conserved geodesic energy.
+        from unittest.mock import patch
+
+        q, r, M = self.t, self.r, self.M
+        f, w = 1-2*M/r, sp.sqrt(2*M/r)
+        V = sp.Function('V')(q, r)
+        E = sp.sqrt(f+V**2)
+        rho, p, n = (sp.Function(name)(q, r) for name in ('rho', 'p', 'n'))
+        h = rho+p
+        cases = (
+            ('static', schwarzschild, E/f),
+            ('advanced EF', ingoing_eddington_finkelstein, (E+V)/f),
+            ('ingoing PG', ingoing_painleve_gullstrand, (E+w*V)/f),
+        )
+        # Postpone only algebraic reduction; all derivatives use the library.
+        with patch('einstein_euler.core._reduce', lambda value: value):
+            for name, preset, U in cases:
+                with self.subTest(chart=name):
+                    model = EinsteinEuler(preset(self.old, M), (U,V,0,0),
+                                          rho, p, number_density=n)
+                    self.assertEqual(model.velocity_norm, -1)
+                    if name == 'static':
+                        tt, tr = h*E**2/f**2-p/f, h*E*V/f
+                        time_source = (2/r+2*M/(r**2*f))*tr
+                    elif name == 'advanced EF':
+                        tt, tr = h*(E+V)**2/f**2, h*(E+V)*V/f+p
+                        time_source = M*tt/r**2+2*h*(E+V)*V/(r*f)
+                    else:
+                        tt, tr = h*U**2-p, h*U*V+p*w
+                        time_source = 2*h*U*V/r+w*(h*U**2-rho)/(2*r)
+                    rr = h*V**2+p*f
+                    target = sp.diag(tt, rr, p/r**2, p/(r**2*sp.sin(self.theta)**2))
+                    target[0,1] = target[1,0] = tr
+                    for actual, expected in zip(model.stress_contravariant, target):
+                        self.assertEqual(sp.factor(actual-expected), 0)
+                    expected_divergence = (
+                        sp.diff(tt,q)+sp.diff(tr,r)+time_source,
+                        sp.diff(tr,q)+sp.diff(rr,r)+2*h*V**2/r+M*(rho-p)/r**2,
+                        0, 0,
+                    )
+                    for actual, expected in zip(model.euler_residual, expected_divergence):
+                        self.assertEqual(sp.factor(actual-expected), 0)
+                    expected_current = sp.diff(n*U,q)+sp.diff(n*V,r)+2*n*V/r
+                    self.assertEqual(sp.factor(model.number_residual-expected_current), 0)
+        # Time- and radial-velocity derivatives have not been set to zero.
+        self.assertIn(sp.diff(V,q), expected_divergence[0].atoms(sp.Derivative))
+        self.assertIn(sp.diff(V,r), expected_divergence[0].atoms(sp.Derivative))
+
+    def test_accelerated_radial_flow_covariance(self):
+        # A spatially varying radial velocity, pressure and nonstationary density
+        # give nonzero residuals. Rebuild in the direct EF/PG metrics and compare
+        # with the tensor and scalar transformation laws on r>2M.
+        from unittest.mock import patch
+
+        t, r, M = self.t, self.r, self.M
+        f, w = 1-2*M/r, sp.sqrt(2*M/r)
+        V = r
+        E = sp.sqrt(f+V**2)
+        with patch('einstein_euler.core._reduce', lambda value: value):
+            old = EinsteinEuler(schwarzschild(self.old,M), (E/f,V,0,0),
+                                1+t**2/r, 1+t*r, number_density=1+t**2+r)
+            acceleration_r = sum(old.velocity[i]*sp.diff(old.velocity[1],self.old[i])
+                                 for i in range(4)) + sum(
+                old.chart.christoffel[1,i,j]*old.velocity[i]*old.velocity[j]
+                for i in range(4) for j in range(4))
+            self.assertEqual(sp.factor(acceleration_r-r-M/r**2), 0)
+            self.assertNotEqual(sp.factor(old.number_residual), 0)
+            for time, change_fn, preset, shift_derivative in (
+                (self.v, schwarzschild_to_ef, ingoing_eddington_finkelstein, 1/f),
+                (self.T, schwarzschild_to_pg, ingoing_painleve_gullstrand, w/f),
+            ):
+                with self.subTest(chart=preset.__name__):
+                    coords = (time,r,self.theta,self.phi)
+                    change = change_fn(self.old,coords,M)
+                    old_time = change.old_as_new[0]
+                    jacobian_inverse = sp.eye(4)
+                    jacobian_inverse[0,1] = shift_derivative
+                    velocity = jacobian_inverse*old.velocity
+                    new = EinsteinEuler(preset(coords,M),velocity,
+                                        old.energy_density.subs(t,old_time),
+                                        old.pressure.subs(t,old_time),
+                                        number_density=old.number_density.subs(t,old_time))
+                    expected_stress = jacobian_inverse*old.stress_contravariant.subs(
+                        t,old_time)*jacobian_inverse.T
+                    for actual, expected in zip(new.stress_contravariant,expected_stress):
+                        self.assertEqual(sp.factor(sp.expand(actual-expected)),0)
+                    expected_div = jacobian_inverse*old.euler_residual.subs(t,old_time)
+                    for actual, expected in zip(new.euler_residual,expected_div):
+                        self.assertEqual(sp.factor(sp.expand(actual-expected)),0)
+                    self.assertEqual(sp.factor(sp.expand(new.number_residual-
+                                                        old.number_residual.subs(t,old_time))),0)
+
     def test_zero_mass_limits(self):
         flat = schwarzschild(self.old, 0)
         advanced = (self.v, *self.old[1:])
